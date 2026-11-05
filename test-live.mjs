@@ -253,6 +253,47 @@ console.log("\nTapping cards in\n");
   check("a line capped at six refuses a seventh", L.tapNumber(e, 9, 6).nums.length === 6);
   [6].forEach(n => { e = L.tapNumber(e, n, 7); });
   check("a seven-card line can't bust", !L.tapNumber(e, 3, 7).bust);
+  const off = L.tapNumber(e, 3, 7);
+  check("a mis-tapped seventh number can be tapped off again",
+    L.numState(off, 3) === "none" && off.nums.length === 6 && !off.bust, JSON.stringify(off.nums));
+  check("and any of the seven can come off, not just the last",
+    JSON.stringify(L.tapNumber(e, 0, 7).nums) === "[1,2,3,4,5,6]");
+
+  let s = G.blankEntry();
+  [0,1,2,3,4,5].forEach(n => { s = L.tapNumber(s, n, 7); });
+  s = L.tapNumber(L.tapSecondChance(s), 3, 7);
+  s = L.tapNumber(s, 6, 7);
+  const back = L.tapNumber(s, 3, 7);
+  check("on a seven-card line, a number a Second Chance saved comes off and hands the Second Chance back",
+    L.numState(back, 3) === "none" && back.nums.length === 6 && !back.bust &&
+    back.live.sc === 1 && back.live.scUsed.length === 0, JSON.stringify(back));
+}
+
+console.log("\nHolding a card to take it off\n");
+
+{
+  let e = G.blankEntry();
+  [3, 5, 9].forEach(n => { e = L.tapNumber(e, n, 7); });
+  const off = L.takeOff(e, 5);
+  check("a held number comes straight off, without busting first",
+    JSON.stringify(off.nums) === "[3,9]" && !off.bust, JSON.stringify(off));
+
+  const busted = L.tapNumber(e, 9, 7);
+  const unbust = L.takeOff(busted, 9);
+  check("taking off the number the line busted on takes the bust off too",
+    JSON.stringify(unbust.nums) === "[3,5]" && !unbust.bust && unbust.live.bustOn == null, JSON.stringify(unbust));
+  const other = L.takeOff(busted, 3);
+  check("taking off a different number leaves the bust where it was",
+    JSON.stringify(other.nums) === "[5,9]" && other.bust && other.live.bustOn === 9, JSON.stringify(other));
+
+  const saved = L.tapNumber(L.tapSecondChance(e), 5, 7);
+  const back = L.takeOff(saved, 5);
+  check("taking off a number a Second Chance saved hands the Second Chance back",
+    JSON.stringify(back.nums) === "[3,9]" && back.live.sc === 1 && back.live.scUsed.length === 0, JSON.stringify(back));
+
+  check("a number the line doesn't hold is left alone",
+    JSON.stringify(L.takeOff(e, 7).nums) === "[3,5,9]");
+  check("and the entry handed in isn't changed", JSON.stringify(e.nums) === "[3,5,9]");
 }
 
 console.log("\nThe rules core keeps live cards\n");
