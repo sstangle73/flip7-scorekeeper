@@ -404,6 +404,45 @@ console.log("\nOne card picker, with the odds as a setting\n");
         !doc.body.querySelector(".odds-panel"));
 }
 
+/* Asked for: a mis-tapped number should come off with a press and hold, as
+   well as by tapping round through bust. The release after a hold is still a
+   click in a browser, so each hold below ends with one. */
+console.log("\nHolding a number to take it off\n");
+{
+  const pid = "p0";
+  const card = n => field("num:" + pid + ":" + n);
+  const pointerDown = node =>
+    (node.listeners.pointerdown || []).forEach(fn => fn({button: 0, clientX: 10, clientY: 10, currentTarget: node}));
+  const letGo = () => (doc.listeners.pointerup || []).forEach(fn => fn({}));
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+
+  /* Read the label, not the text: every card carries its tick, hidden until on. */
+  const said = n => card(n).getAttribute("aria-label");
+
+  click(card(4));
+  check("a tap holds the 4", said(4).startsWith("4, held"), said(4));
+  pointerDown(card(4));
+  await wait(600);
+  letGo();
+  click(card(4));
+  check("holding it takes it straight off, and letting go doesn't put it back",
+        said(4).startsWith("4, not drawn"), said(4));
+  const sent = relay.sent.filter(m => m.t === "action" && m.action.t === "setEntry").pop();
+  check("the bust on the 7 is left where it was",
+        sent && sent.action.entry.bust && sent.action.entry.live.bustOn === 7 &&
+        sent.action.entry.nums.join() === "7", JSON.stringify(sent && sent.action.entry));
+
+  click(card(4));
+  check("the next tap after a hold counts", said(4).startsWith("4, held"), said(4));
+  pointerDown(card(4));
+  letGo();
+  click(card(4));
+  await wait(600);
+  check("a quick press is still a tap, not a hold",
+        said(4).startsWith("4, busted"), said(4));
+  check("a number with nothing to take off has no hold on it", !card(11).listeners.pointerdown);
+}
+
 /* Saved before the record kept end times: exactly the shape the old
    archiveGame wrote, no endedAt, no toTarget. */
 console.log("\nThe table record, with games from before timing existed\n");

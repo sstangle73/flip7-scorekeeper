@@ -1827,6 +1827,45 @@
     dispatch({t:"setEntry", pid:pid, entry:next(entryFor(pid))});
   }
 
+  /* Press and hold a number on the line to take it straight off, instead of
+     tapping round through bust. Tapping still works the old way. The release
+     after a hold still arrives as a click, and that click must not put the
+     number back. A redraw can swap the card out mid-press, so letting go is
+     heard on the whole page, not on the card. */
+  var HOLD_MS = 450, HOLD_SLOP = 10;
+  var hold = null, swallowClick = false;
+  function endHold(){
+    if(!hold) return;
+    clearTimeout(hold.timer);
+    if(hold.card && hold.card.classList) hold.card.classList.remove("holding");
+    hold = null;
+  }
+  function holdToTakeOff(pid, n){
+    return function(ev){
+      if(ev.button) return;                                 // primary button / a finger only
+      swallowClick = false;
+      endHold();
+      var card = ev.currentTarget;
+      if(card && card.classList) card.classList.add("holding");
+      hold = {x:ev.clientX, y:ev.clientY, card:card, timer:setTimeout(function(){
+        endHold();
+        swallowClick = true;
+        if(navigator.vibrate) navigator.vibrate(15);
+        liveEdit(pid, function(x){ return LV.takeOff(x, n); });
+      }, HOLD_MS)};
+    };
+  }
+  function holdMoved(ev){
+    if(hold && (Math.abs(ev.clientX - hold.x) > HOLD_SLOP || Math.abs(ev.clientY - hold.y) > HOLD_SLOP)) endHold();
+  }
+  document.addEventListener("pointerup", function(){
+    endHold();
+    /* The click lands just after this; if none comes, don't eat a later one. */
+    if(swallowClick) setTimeout(function(){ swallowClick = false; }, 400);
+  });
+  document.addEventListener("pointercancel", endHold);   // the page started scrolling
+  document.addEventListener("pointermove", holdMoved);
+
   function deckPanel(){
     var d = LV.deck(state);
     var next = LV.nextCard(d.unseen);
@@ -1963,18 +2002,25 @@
         var locked = st === "none" && e.nums.length >= cap;
         var next = st === "none" ? "held"
           : st === "bust" ? "cleared"
-          : lv.sc ? "saved by the Second Chance" : "busted";
+          : lv.sc ? "saved by the Second Chance"
+          : e.nums.length >= 7 ? "taken off" : "busted";
         numGrid.appendChild(el("button",{class:"card num live" + (st === "none" ? "" : " on " + st), type:"button",
           "data-fk":"num:" + p.id + ":" + n,
           disabled: locked || null,
           "aria-label": n + ", " + (st === "none" ? "not drawn" : st === "held" ? "held"
             : st === "saved" ? "held, a duplicate eaten by a Second Chance" : "busted on its duplicate") +
             (st === "bust" ? "" : said("n" + n)) +
-            ". Tap for " + next + ".",
+            ". Tap for " + next + "." + (st === "none" || st === "bust" ? "" : " Hold to take it off."),
           title: locked ? (e.bust ? "A busted line can't take another number"
             : blockedBy ? blockedBy.name + " already has the Flip 7 this round"
             : "Seven number cards is a Flip 7 — the line is full") : null,
-          onclick:function(){ liveEdit(p.id, function(x){ return LV.tapNumber(x, n, cap); }); }
+          onpointerdown: st === "none" ? null : holdToTakeOff(p.id, n),
+          /* A long press would otherwise open the phone's own menu. */
+          oncontextmenu:function(ev){ ev.preventDefault(); },
+          onclick:function(){
+            if(swallowClick){ swallowClick = false; return; }
+            liveEdit(p.id, function(x){ return LV.tapNumber(x, n, cap); });
+          }
         },[
           el("span",{class:"tick", text: st === "bust" ? "✗" : st === "saved" ? "♥" : "✓", "aria-hidden":"true"}),
           el("span",{class:"glyph", text:String(n)}),
@@ -2043,7 +2089,8 @@
       el("div",{class:"row-label"},[el("span",{text:"Score modifiers"})]),
       modRow,
       el("div",{class:"row-label"},[el("span",{text:"Number cards · " + e.nums.length + " of " + cap +
-        (e.bust ? "" : " · tap a held one again to bust") + (chance ? " · % = chance it's next" : "")})]),
+        (e.bust ? " · hold one to take it off" : e.nums.length >= 7 ? " · tap one again to take it off"
+          : " · tap a held one again to bust, hold to take it off") + (chance ? " · % = chance it's next" : "")})]),
       numGrid,
       capNote ? el("p",{class:"cap-note"},[el("span",{class:"ico", text:"ⓘ", "aria-hidden":"true"}),
         el("span",{text:capNote})]) : null,

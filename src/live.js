@@ -240,7 +240,8 @@ function Flip7Live(G){
     return "held";
   }
 
-  /* A number card cycles none -> held -> bust -> none. A player holding an
+  /* A number card cycles none -> held -> bust -> none (held -> none on a line
+     of seven, which can't bust). A player holding an
      unused Second Chance doesn't bust on a duplicate, so from held it goes to
      saved instead: the duplicate and the Second Chance are both discarded and
      the number stays. Only one number can be the bust; tapping another moves
@@ -260,16 +261,26 @@ function Flip7Live(G){
       lv.scUsed.push(n);
       return dealt(x);
     }
-    if(st !== "bust"){
-      if(x.nums.length > 6) return x;                      // seven unique ended the round already
+    /* Seven unique numbers ended the round, so no duplicate can follow: on a
+       full line the next tap takes the number off instead, or a mis-tapped
+       seventh card could never be undone. */
+    if(st !== "bust" && x.nums.length < 7){
       x.bust = true;
       lv.bustOn = n;
       return dealt(x);
     }
-    /* bust -> none: drop the number, and any Second Chance it had eaten goes
-       back to being unused, if there is room for it. */
-    x.bust = false;
-    lv.bustOn = null;
+    /* bust (or held on a full line) -> none */
+    return takeOff(x, n);
+  }
+
+  /* Take a number off the line in one go, whatever state it is in -- what
+     pressing and holding a card does. If the line busted on it, the bust goes
+     too; a bust on some other number stays. Any Second Chance it had eaten
+     goes back to being unused, if there is room for it. */
+  function takeOff(e, n){
+    var x = copyEntry(e), lv = x.live;
+    if(x.nums.indexOf(n) < 0) return x;
+    if(lv.bustOn === n){ x.bust = false; lv.bustOn = null; }
     x.nums = x.nums.filter(function(k){ return k !== n; });
     var ate = lv.scUsed.filter(function(k){ return k === n; }).length;
     lv.scUsed = lv.scUsed.filter(function(k){ return k !== n; });
@@ -337,7 +348,7 @@ function Flip7Live(G){
     KINDS:KINDS, FULL:FULL,
     blankLive:blankLive, liveOf:liveOf, cardsOf:cardsOf, exact:exact,
     deck:deck, nextCard:nextCard, playerOdds:playerOdds, reach7:reach7,
-    numState:numState, tapNumber:tapNumber, tapSecondChance:tapSecondChance, unspend:unspend,
+    numState:numState, tapNumber:tapNumber, takeOff:takeOff, tapSecondChance:tapSecondChance, unspend:unspend,
     tapFreeze:tapFreeze, addFlip3:addFlip3, removeFlip3:removeFlip3, tapMod:tapMod, tapX2:tapX2
   };
 }
