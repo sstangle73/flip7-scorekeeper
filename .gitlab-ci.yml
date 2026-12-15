@@ -8,6 +8,13 @@
 # No `tags:` are set: the runner is untagged and accepts untagged jobs. The
 # `image:` below is used when the runner has a Docker executor and harmlessly
 # ignored on a shell executor -- the scripts only need sh, cat, cp, diff, mkdir.
+# The shared secret scan of each MR's new commits and of pushes to main
+# (sstangle73/ci-templates, gitleaks.yml; Steven, 2026-12-14: "All active GitLab repos").
+include:
+  - project: sstangle73/ci-templates
+    ref: main
+    file: gitleaks.yml
+
 stages: [verify, deploy]
 
 # The built files are committed so the repo works on clone. This makes sure they
@@ -97,3 +104,7 @@ relay-tests:
       done
     - curl -sf http://127.0.0.1:8787/api/health
     - node test-relay.mjs
+
+# This repo's stages have no `test`, the shared scan's default stage.
+gitleaks:
+  stage: verify
