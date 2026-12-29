@@ -74,6 +74,7 @@ console.log("\nFlip 7 relay integration test\n");
 /* --- health + room creation --- */
 const health = await (await fetch(BASE + "/api/health")).json();
 check("relay is healthy", health.ok === true, JSON.stringify(health));
+check("and says which build it is, or that it doesn't know", "build" in health, JSON.stringify(health));
 check("the relay reports its effective timings",
   !!health.timing && health.timing.HOST_GRACE_MS > 0, JSON.stringify(health.timing));
 

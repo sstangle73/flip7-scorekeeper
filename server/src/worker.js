@@ -97,8 +97,9 @@ export default {
 
     if(path === "/" || path === "/api/health"){
       /* The effective timings ride along so the integration test can wait the
-         real grace period rather than guessing at one. */
-      return json({service: "flip7-relay", ok: true, timing: timing(env)});
+         real grace period rather than guessing at one. `build` is the
+         fingerprint CI deployed (deploy-ci.mjs), null when deployed by hand. */
+      return json({service: "flip7-relay", ok: true, build: env.BUILD || null, timing: timing(env)});
     }
 
     /* Aggregate counters. Deliberately dull: how much the relay is being used

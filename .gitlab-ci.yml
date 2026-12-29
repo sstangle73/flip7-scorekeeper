@@ -35,8 +35,38 @@ build-is-current:
       fi
     - echo "Committed build matches src/."
 
+# The live relay, before the page that talks to it: an app ahead of its relay
+# loses whatever the relay has never heard of, which is what happened from October
+# to December 2026. It deploys only when the relay's code has changed, and only
+# succeeds once the live relay reports the new code (server/deploy-ci.mjs).
+#
+# It runs on a runner of its own that takes nothing but this project's protected
+# branch and holds the Cloudflare token as a file. A fork has no such runner, so
+# the job isn't there for one.
+deploy-relay:
+  stage: deploy
+  tags: [flip7-scorekeeper-deploy]
+  image: public.ecr.aws/docker/library/node:22   # not alpine: workerd wants glibc
+  rules:
+    - if: $CI_PROJECT_PATH == "sstangle73/flip7-scorekeeper" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE =~ /^(push|web)$/
+  interruptible: false
+  resource_group: relay
+  environment: { name: relay, url: "https://flip7-relay.sstangle73.workers.dev/api/health" }
+  variables:
+    RELAY_KEY_FILE: cf-flip7-relay-deploy
+  script:
+    - cd server
+    - npm ci --ignore-scripts --no-audit --no-fund   # no package's scripts run beside the token
+    - node deploy-ci.mjs
+
 pages:
   stage: deploy
+  needs:
+    - build-is-current
+    - rules-tests
+    - relay-tests
+    - { job: gitleaks, optional: true }
+    - { job: deploy-relay, optional: true }
   image: public.ecr.aws/docker/library/alpine:3.20
   script:
     - sh build.sh
@@ -54,6 +84,7 @@ rules-tests:
   script:
     - npm ci --no-audit --no-fund || npm install --no-audit --no-fund
     - sh build.sh
+    - node server/test-deploy.mjs
     - node test-rules.mjs
     - node test-view.mjs
     - node test-live.mjs
