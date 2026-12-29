@@ -1993,17 +1993,16 @@
       el("span",{class:"word" + (chance ? " pct" : ""), text:word("x2", "DOUBLE")})
     ]));
 
-    /* Each number cycles: not out -> held (✓) -> busted on its duplicate (✗).
-       With a Second Chance in hand, the duplicate is saved (♥) instead. */
+    /* Each number cycles: off -> held (✓) -> busted on its duplicate (✗) -> off.
+       With a Second Chance in hand, the duplicate is saved (♥) first. */
     var numGrid = el("div",{class:"num-grid"});
     for(var n = 0; n <= 12; n++){
       (function(n){
         var st = LV.numState(e, n);
         var locked = st === "none" && e.nums.length >= cap;
         var next = st === "none" ? "held"
-          : st === "bust" ? "cleared"
-          : lv.sc ? "saved by the Second Chance"
-          : e.nums.length >= 7 ? "taken off" : "busted";
+          : st === "bust" || e.nums.length >= 7 ? "taken off"
+          : lv.sc ? "saved by the Second Chance" : "busted";
         numGrid.appendChild(el("button",{class:"card num live" + (st === "none" ? "" : " on " + st), type:"button",
           "data-fk":"num:" + p.id + ":" + n,
           disabled: locked || null,
@@ -2048,7 +2047,7 @@
         },[el("span",{class:"act-ico", text:"▶▶▶", "aria-hidden":"true"}),
            el("span",{text: lv.flip3 > 1 ? "Flip Three ×" + lv.flip3 : "Flip Three"}),
            actPct("flip3"),
-           lv.f3left ? el("span",{class:"act-count", text:lv.f3left + " to go"}) : null]),
+           LV.flipsOwed(e) ? el("span",{class:"act-count", text:LV.flipsOwed(e) + " to go"}) : null]),
         lv.flip3 ? el("button",{class:"toggle act minus", type:"button", "data-fk":"flip3-:" + p.id,
           "aria-label":"Take back a Flip Three",
           onclick:function(){ liveEdit(p.id, LV.removeFlip3); }
@@ -2073,10 +2072,11 @@
     });
 
     /* A bust saved without the number it happened on -- a round scored before
-       every card went in this way. Tapping a held number twice records which
-       one; the button below takes the bust off. */
+       every card went in this way. Tapping a held number records which one; the
+       button below takes the bust off. */
     var unnamedBust = e.bust && lv.bustOn == null;
-    var capNote = unnamedBust ? "Busted, but the line doesn't say on which number — tap that card twice to record it, or take the bust off below."
+    var capNote = unnamedBust ? "Busted, but the line doesn't say on which number — tap that card until it says BUST, or take the bust off below."
+      : e.bust && e.nums.length < 6 ? "Busted on a second " + lv.bustOn + ", so this line scores 0. Tap the " + lv.bustOn + " again to take it off."
       : e.bust ? "A busted line stops at six — a seventh unique card would have ended the round before the duplicate turned up."
       : blockedBy ? blockedBy.name + " already has the Flip 7 this round. It ends the round the moment it happens, so this line stops at six."
       : null;
@@ -2089,8 +2089,7 @@
       el("div",{class:"row-label"},[el("span",{text:"Score modifiers"})]),
       modRow,
       el("div",{class:"row-label"},[el("span",{text:"Number cards · " + e.nums.length + " of " + cap +
-        (e.bust ? " · hold one to take it off" : e.nums.length >= 7 ? " · tap one again to take it off"
-          : " · tap a held one again to bust, hold to take it off") + (chance ? " · % = chance it's next" : "")})]),
+        (e.nums.length >= 7 ? " · tap one again to take it off" : " · tap: ✓ → ✗ → off") + (chance ? " · % = chance it's next" : "")})]),
       numGrid,
       capNote ? el("p",{class:"cap-note"},[el("span",{class:"ico", text:"ⓘ", "aria-hidden":"true"}),
         el("span",{text:capNote})]) : null,

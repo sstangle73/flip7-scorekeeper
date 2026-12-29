@@ -210,7 +210,9 @@ function Flip7Rules(){
        scUsed  numbers a Second Chance absorbed -- that duplicate and the
                Second Chance both went to the discard
        freeze  1 once frozen; flip3 Flip Three cards received; f3left how many
-               forced flips are still to come. */
+               forced flips are still to come
+       f3on    the cards that used one of those flips, so taking a mis-tap
+               off gives its flip back (live.js names them). */
   function scrubLive(v, b){
     if(!v || typeof v !== "object") return null;
     function count(x, max){ x = Math.floor(Number(x)); return x > 0 ? Math.min(x, max) : 0; }
@@ -221,7 +223,10 @@ function Flip7Rules(){
       scUsed: (Array.isArray(v.scUsed) ? v.scUsed : []).filter(held).slice(0, 3),
       freeze: count(v.freeze, 1),
       flip3: count(v.flip3, 3),
-      f3left: count(v.f3left, 9)
+      f3left: count(v.f3left, 9),
+      f3on: (Array.isArray(v.f3on) ? v.f3on : []).filter(function(k){
+        return typeof k === "string" && /^([nsm]\d{1,2}|x2|bust|freeze|sc|flip3)$/.test(k);
+      }).slice(0, 9)
     };
     if(out.sc + out.scUsed.length > 3) out.sc = 0;
     return out;
