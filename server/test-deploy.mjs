@@ -42,9 +42,13 @@ try {
   /* The stand-in relay reports whatever build is in this file, and the stand-in
      wrangler writes there the BUILD it was told to deploy (or doesn't). */
   const build = join(box, "build"), args = join(box, "args");
+  /* Cloudflare rolls a version out over about a minute, and the old one goes on
+     answering some requests: `lagging` is how many of the next few it answers. */
+  let lagging = 0, asked = 0;
   const relay = createServer((q, r) => {
     r.setHeader("content-type", "application/json");
-    r.end(JSON.stringify({ok: true, build: existsSync(build) ? readFileSync(build, "utf8") : undefined}));
+    const old = ++asked % 2 === 0 && lagging-- > 0;
+    r.end(JSON.stringify({ok: true, build: existsSync(build) && !old ? readFileSync(build, "utf8") : undefined}));
   });
   await new Promise(ok => relay.listen(0, "127.0.0.1", ok));
   const stub = join(box, "wrangler.mjs");
@@ -57,7 +61,7 @@ try {
   const run = (mode, env = {}) => new Promise(done => {
     rmSync(args, {force: true});
     const p = spawn(process.execPath, [join(HERE, "deploy-ci.mjs")], {env: {...process.env, DEPLOY_KEYS_DIR: box, RELAY_KEY_FILE: "",
-      RELAY_URL: "http://127.0.0.1:" + relay.address().port, RELAY_WRANGLER: stub, RELAY_WAIT_MS: "600",
+      RELAY_URL: "http://127.0.0.1:" + relay.address().port, RELAY_WRANGLER: stub, RELAY_WAIT_MS: "3000", RELAY_GAP_MS: "20",
       T_ARGS: args, T_BUILD: build, T_MODE: mode, ...env}});
     let out = "";
     p.stdout.on("data", d => { out += d; }); p.stderr.on("data", d => { out += d; });
@@ -70,6 +74,16 @@ try {
     r.ran && r.ran.token && !JSON.stringify(r.ran.args).includes("made-up") && !r.out.includes("made-up"));
   r = await run("works");
   check("one already running this code is left alone", r.code === 0 && !r.ran && /nothing to deploy/.test(r.out), r.out);
+  writeFileSync(build, "an-older-build");
+  asked = 0; lagging = 4;
+  r = await run("works");
+  check("the old version still answering now and then is waited out",
+    r.code === 0 && r.ran && asked === 8 + 10, asked + " asked; " + r.out);
+  writeFileSync(build, "an-older-build");
+  asked = 0; lagging = 1e9;
+  r = await run("works");
+  check("and one that never stops answering is a failure", r.code === 1, r.out);
+  lagging = 0;
   writeFileSync(build, "an-older-build");
   r = await run("stale");
   check("a deploy the live relay never shows is a failure", r.code === 1 && /not /.test(r.out), r.out);
