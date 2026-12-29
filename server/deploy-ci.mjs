@@ -81,15 +81,20 @@ async function main(){
     "--message", "CI " + (process.env.CI_COMMIT_SHORT_SHA || "local")], {cwd: SERVER, env, stdio: ["ignore", "inherit", "inherit"]});
   if(r.status !== 0) fail("wrangler deploy exited " + r.status);
 
-  /* A new version takes a moment to reach the edge. */
-  const end = Date.now() + Number(process.env.RELAY_WAIT_MS || 90000);
-  let seen = "nothing";
+  /* Cloudflare rolls a version out over about a minute, and until then the old
+     one answers some requests. So one good answer proves little: STEADY in a row
+     says the old one has gone. */
+  const STEADY = 10, gap = Number(process.env.RELAY_GAP_MS || 1500);
+  const end = Date.now() + Number(process.env.RELAY_WAIT_MS || 180000);
+  let other = "nothing", row = 0;
   while(Date.now() < end){
+    let seen;
     try { seen = (await liveBuild(url)) || "no build"; } catch(e){ seen = e.message; }
-    if(seen === want){ console.log("OK: the live relay runs " + want + "."); return; }
-    await new Promise(ok => setTimeout(ok, Math.min(3000, Math.max(50, end - Date.now()))));
+    if(seen === want) row++; else { row = 0; other = seen; }
+    if(row === STEADY){ console.log("OK: the live relay runs " + want + ", " + STEADY + " answers in a row."); return; }
+    await new Promise(ok => setTimeout(ok, gap));
   }
-  fail("the live relay reports " + seen + ", not " + want);
+  fail("the live relay still reports " + other + " at times, not " + want);
 }
 
 if(process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
