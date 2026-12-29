@@ -223,8 +223,9 @@ Then open `index.html` in a browser. That's it.
 | `relay.config` | The relay baked into the build. Blank = standalone only |
 | `test-rules.mjs`, `test-view.mjs`, `test-live.mjs`, `test-stats.mjs`, `test-app.mjs`, `test-qr.mjs`, `test-build.mjs` | Test suites for the rules core, the interface's decisions, live mode and its odds, the table record, the screens themselves, the QR encoder, and the built page |
 | `server/test-relay.mjs`, `server/test-ratelimit.mjs` | Test suites against a running relay |
+| `server/deploy-ci.mjs`, `server/test-deploy.mjs` | CI's deploy of the live relay when its code has changed, and its tests |
 | `package.json` | Test-only dependencies. The app ships with none |
-| `.gitlab-ci.yml` | Rebuilds, runs the tests, checks the build and icons aren't stale, deploys Pages |
+| `.gitlab-ci.yml` | Rebuilds, runs the tests, checks the build and icons aren't stale, deploys the relay, then Pages |
 
 Edit the files in `src/`, never the built output, then:
 

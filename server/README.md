@@ -16,6 +16,13 @@ npx wrangler login      # opens a browser once
 npx wrangler deploy
 ```
 
+That is for your own copy. This repo's relay deploys itself: on every merge to
+`main`, CI's `deploy-relay` job runs `deploy-ci.mjs`, which compares the live
+relay's `build` (in `/api/health`) with a fingerprint of `src/` and
+`wrangler.jsonc`, deploys only if they differ, and waits until the live relay
+reports the new one. The page is published after it, never before. A deploy drops
+open connections for a moment; phones reconnect and rooms keep their state.
+
 Wrangler prints a URL like `https://flip7-relay.<your-subdomain>.workers.dev`.
 Paste that into the scorekeeper's **Play together → relay server** field, or bake
 it into the build by putting it in `../relay.config` and re-running `../build.sh`.
@@ -62,7 +69,7 @@ a pass nor a bug, and the separate exit code keeps it from being read as either.
 
 | Route | Purpose |
 | --- | --- |
-| `GET /api/health` | Liveness check, and the effective timings below |
+| `GET /api/health` | Liveness check, the deployed build, and the effective timings below |
 | `POST /api/rooms` | Allocate an unused 4-character room code |
 | `GET /api/rooms/:code/ws` | WebSocket into that room |
 
