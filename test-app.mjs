@@ -441,6 +441,12 @@ console.log("\nHolding a number to take it off\n");
   check("a quick press is still a tap, not a hold",
         said(4).startsWith("4, busted"), said(4));
   check("a number with nothing to take off has no hold on it", !card(11).listeners.pointerdown);
+
+  check("a busted card says the next tap takes it off", said(4).includes("Tap for taken off"), said(4));
+  check("and the line says so in words, under the cards",
+        (doc.body.querySelector(".cap-note") || {textContent:""}).textContent.includes("Tap the 4 again to take it off"));
+  click(card(4));
+  check("which it does", said(4).startsWith("4, not drawn"), said(4));
 }
 
 /* Saved before the record kept end times: exactly the shape the old

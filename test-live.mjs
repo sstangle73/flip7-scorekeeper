@@ -244,7 +244,55 @@ console.log("\nTapping cards in\n");
   e = L.tapMod(e, 6);
   check("every card dealt -- number or modifier -- uses one up", e.live.f3left === 1, e.live.f3left);
   e = L.tapNumber(e, 9, 7);
-  check("a bust ends the flips", e.bust && e.live.f3left === 0);
+  check("a bust ends the flips", e.bust && L.playerOdds(e, L.FULL).flipsLeft === 0);
+}
+
+/* From the table: "the bust and unselect behavior still felt unnatural". One
+   cycle, the same on every line: off -> held -> busted -> off, leaving nothing
+   behind when it comes back round. */
+console.log("\nTapping round is one cycle, and undoes itself\n");
+
+{
+  const flips = e => L.playerOdds(e, L.FULL).flipsLeft;
+  const line = (...ns) => ns.reduce((e, n) => L.tapNumber(e, n, 7), G.blankEntry());
+
+  let e = L.addFlip3(line(3));
+  const before = JSON.stringify(e);
+  e = L.tapNumber(e, 7, 7);
+  check("a card dealt during Flip Three uses a flip", flips(e) === 2, flips(e));
+  check("holding a wrong card off gives its flip back", flips(L.takeOff(e, 7)) === 3, flips(L.takeOff(e, 7)));
+  e = L.tapNumber(L.tapNumber(e, 7, 7), 7, 7);
+  check("tapping it round through bust leaves the line exactly as it was", JSON.stringify(e) === before, JSON.stringify(e));
+
+  /* 3 was there before the Flip Three, so it never used one of its flips. */
+  check("a card from before the Flip Three gives no flip back", flips(L.takeOff(L.tapNumber(e, 7, 7), 3)) === 2);
+
+  let done = [4, 5, 6].reduce((x, n) => L.tapNumber(x, n, 7), L.addFlip3(line(3)));
+  check("three cards finish a Flip Three", flips(done) === 0);
+  done = L.takeOff(L.tapNumber(done, 9, 7), 9);
+  check("a card tapped and taken off after that doesn't owe a flip", flips(done) === 0, flips(done));
+
+  const mod = L.tapMod(L.tapMod(L.addFlip3(line(3)), 4), 4);
+  check("a modifier tapped on and off again uses no flip", flips(mod) === 3, flips(mod));
+  const ice = L.tapFreeze(L.tapFreeze(L.addFlip3(line(3))));
+  check("nor does a Freeze", flips(ice) === 3, flips(ice));
+
+  const two = L.addFlip3(L.addFlip3(line(3)));
+  check("a second Flip Three uses a flip of the first and adds three", flips(two) === 5, flips(two));
+  check("and taking it back undoes both", flips(L.removeFlip3(two)) === 3, flips(L.removeFlip3(two)));
+  check("taking back the only Flip Three leaves no flips and nothing remembered",
+    flips(L.removeFlip3(L.tapNumber(L.addFlip3(line(3)), 7, 7))) === 0 &&
+    L.takeOff(L.removeFlip3(L.tapNumber(L.addFlip3(line(3)), 7, 7)), 7).live.f3left === 0);
+
+  let seven = L.tapSecondChance(line(0, 1, 2, 3, 4, 5));
+  seven = L.tapNumber(seven, 6, 7);
+  const off = L.tapNumber(seven, 6, 7);
+  check("on a full line a tap takes the card off, even with a Second Chance ready",
+    L.numState(off, 6) === "none" && off.live.sc === 1 && off.live.scUsed.length === 0, JSON.stringify(off));
+
+  const bad = G.scrubEntry({nums:[7], live:{flip3:1, f3left:1, f3on:["n7", "<b>", 9, "bust"]}});
+  check("only real cards are remembered as having used a flip",
+    JSON.stringify(bad.live.f3on) === '["n7","bust"]', JSON.stringify(bad.live.f3on));
 }
 
 {

@@ -63,9 +63,10 @@ Works offline, nothing leaves the phone. Two layouts, switchable mid-round:
 
 Every layout, and every phone in a room, enters a round with the same picker.
 Tap each card in as it comes out, or all at once when the round ends. A number
-card cycles *not out → held ✓ → busted ✗*, so the duplicate someone busts on is
-recorded as well; with a Second Chance in hand that tap spends it instead
-(*♥ saved*), and the Second Chance shows what it was used on. Freeze, Flip Three
+card cycles *off → held ✓ → busted ✗ → off*, so the duplicate someone busts on is
+recorded as well, and coming back round leaves the line as it was; with a Second
+Chance in hand the duplicate is *♥ saved* first, and the Second Chance shows what
+it was used on. Pressing and holding a card takes it straight off. Freeze, Flip Three
 (with a count of the flips still owed) and the modifiers go in the same way.
 
 **Live odds** is a switch beside the layout, not a layout of its own: it only
@@ -359,7 +360,8 @@ A security problem goes privately, as [SECURITY.md](SECURITY.md) says, not in an
 
 Built with a red-green colour-blind reader in mind: the four card states use hue-distinct
 colours *and* carry a glyph or word, so colour is never the only signal — `✓` on selected
-cards, `✗ BUST`, `★ FLIP 7`, `▲ LEAD`. Every control is keyboard reachable, focus survives
+cards, a red number that is also struck through, hatched and marked `✗ BUST` on the
+one a line busted on, `✗ BUST`, `★ FLIP 7`, `▲ LEAD`. Every control is keyboard reachable, focus survives
 the re-render after each tap, dialogs trap focus and mark the page behind them inert, and
 motion respects `prefers-reduced-motion`.
 

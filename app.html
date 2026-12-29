@@ -61,6 +61,11 @@
   --slate-fill:#3D4860;
   --slate-on:#FFFDF6;
 
+  /* Only ever on the card a line busted on, beside its cross, its BUST and its
+     hatching: never the one thing that says so. */
+  --red:#B3121D;
+  --red-ghost:#F9D9D6;
+
   --shadow:0 1px 0 rgba(18,32,60,.06), 0 6px 18px -10px rgba(18,32,60,.32);
   --shadow-lift:0 2px 0 rgba(18,32,60,.10), 0 14px 28px -14px rgba(18,32,60,.45);
 
@@ -104,6 +109,9 @@
     --slate-fill:#33436A;
     --slate-on:#EAF0FA;
 
+    --red:#FF8078;
+    --red-ghost:#4A1C2A;
+
     --shadow:0 1px 0 rgba(0,0,0,.3), 0 6px 18px -10px rgba(0,0,0,.7);
     --shadow-lift:0 2px 0 rgba(0,0,0,.35), 0 14px 30px -14px rgba(0,0,0,.85);
   }
@@ -140,6 +148,9 @@
   --slate:#8E9DBA;
   --slate-fill:#33436A;
   --slate-on:#EAF0FA;
+
+  --red:#FF8078;
+  --red-ghost:#4A1C2A;
 
   --shadow:0 1px 0 rgba(0,0,0,.3), 0 6px 18px -10px rgba(0,0,0,.7);
   --shadow-lift:0 2px 0 rgba(0,0,0,.35), 0 14px 30px -14px rgba(0,0,0,.85);
@@ -366,14 +377,14 @@ ol,ul{margin:0;padding:0;list-style:none}
 /* ---------- live mode ----------
    A number card has three states, and each carries its own glyph and word as
    well as its colour: held is solid teal with a tick, busted is a light
-   hatched card with the number struck through and an ✗ BUST, and a duplicate
+   hatched card with the number in red, struck through, and an ✗ BUST, and a duplicate
    eaten by a Second Chance keeps the held card with a ♥ SAVED. Solid against
    hatched still reads apart in greyscale. */
-.card.num.live.on.bust{background:repeating-linear-gradient(135deg,var(--line-strong) 0 3px,var(--surface) 3px 9px);
-  border:2px dashed var(--ink);color:var(--ink);box-shadow:none}
+.card.num.live.on.bust{background:repeating-linear-gradient(135deg,var(--red-ghost) 0 4px,var(--surface) 4px 10px);
+  border:3px dashed var(--red);color:var(--red);box-shadow:none}
 .card.num.live.on.bust .glyph{text-decoration:line-through;text-decoration-thickness:3px}
-.card.num.live.on.bust .word{color:var(--ink);opacity:1;letter-spacing:.14em}
-.card.num.live.on.bust .tick{opacity:1;font-size:.75rem;color:var(--ink)}
+.card.num.live.on.bust .word{color:var(--red);opacity:1;font-size:.66rem;letter-spacing:.14em}
+.card.num.live.on.bust .tick{opacity:1;font-size:.85rem;color:var(--red)}
 .card.num.live.on.saved .tick{opacity:1;font-size:.75rem}
 .card.num.live.on.saved .word{opacity:1;letter-spacing:.14em}
 
@@ -1394,7 +1405,9 @@ function Flip7Rules(){
        scUsed  numbers a Second Chance absorbed -- that duplicate and the
                Second Chance both went to the discard
        freeze  1 once frozen; flip3 Flip Three cards received; f3left how many
-               forced flips are still to come. */
+               forced flips are still to come
+       f3on    the cards that used one of those flips, so taking a mis-tap
+               off gives its flip back (live.js names them). */
   function scrubLive(v, b){
     if(!v || typeof v !== "object") return null;
     function count(x, max){ x = Math.floor(Number(x)); return x > 0 ? Math.min(x, max) : 0; }
@@ -1405,7 +1418,10 @@ function Flip7Rules(){
       scUsed: (Array.isArray(v.scUsed) ? v.scUsed : []).filter(held).slice(0, 3),
       freeze: count(v.freeze, 1),
       flip3: count(v.flip3, 3),
-      f3left: count(v.f3left, 9)
+      f3left: count(v.f3left, 9),
+      f3on: (Array.isArray(v.f3on) ? v.f3on : []).filter(function(k){
+        return typeof k === "string" && /^([nsm]\d{1,2}|x2|bust|freeze|sc|flip3)$/.test(k);
+      }).slice(0, 9)
     };
     if(out.sc + out.scUsed.length > 3) out.sc = 0;
     return out;
@@ -1681,7 +1697,7 @@ function Flip7Live(G){
   KINDS.forEach(function(k){ FULL[k.key] = k.copies; });
   var DECK = G.DECK_SIZE;
 
-  function blankLive(){ return {bustOn:null, sc:0, scUsed:[], freeze:0, flip3:0, f3left:0}; }
+  function blankLive(){ return {bustOn:null, sc:0, scUsed:[], freeze:0, flip3:0, f3left:0, f3on:[]}; }
   function liveOf(e){ return (e && e.live) || blankLive(); }
 
   /* ---------- what one line has put on the table ---------- */
@@ -1875,16 +1891,29 @@ function Flip7Live(G){
     x.live = {
       bustOn: lv.bustOn == null ? null : lv.bustOn,
       sc: lv.sc || 0, scUsed: (lv.scUsed || []).slice(),
-      freeze: lv.freeze || 0, flip3: lv.flip3 || 0, f3left: lv.f3left || 0
+      freeze: lv.freeze || 0, flip3: lv.flip3 || 0, f3left: lv.f3left || 0,
+      f3on: (lv.f3on || []).slice()
     };
     return x;
   }
-  /* Each card dealt to a player flipping three uses up one of those flips; the
-     ones that end the line -- a bust or a seventh number -- end them all. */
-  function dealt(x){
-    if(x.live.f3left > 0) x.live.f3left--;
-    if(x.bust || x.nums.length >= 7) x.live.f3left = 0;
+  /* Each card dealt to a player flipping three uses up one of those flips, and
+     the line remembers which card it was, so that taking a mis-tap off gives
+     the flip back. Call it before the card goes on: a bust or a seventh number
+     ends the flips, so nothing after one uses any. The flips left then stay
+     counted but not owed (flipsOwed) -- undoing the bust brings them back.
+     Keys: "n7" the 7 itself, "s7" a duplicate 7 a Second Chance ate, "bust"
+     the duplicate that busted the line, "m4", "x2", "freeze", "sc", "flip3". */
+  function dealt(x, key){
+    if(flipsOwed(x) > 0){ x.live.f3left--; x.live.f3on.push(key); }
     return x;
+  }
+  function undealt(x, key){
+    var i = x.live.f3on.indexOf(key);
+    if(i >= 0){ x.live.f3on.splice(i, 1); x.live.f3left++; }
+    return x;
+  }
+  function flipsOwed(e){
+    return e.bust || e.nums.length >= 7 ? 0 : liveOf(e).f3left;
   }
   function numState(e, n){
     var lv = liveOf(e);
@@ -1894,37 +1923,37 @@ function Flip7Live(G){
     return "held";
   }
 
-  /* A number card cycles none -> held -> bust -> none (held -> none on a line
-     of seven, which can't bust). A player holding an
-     unused Second Chance doesn't bust on a duplicate, so from held it goes to
-     saved instead: the duplicate and the Second Chance are both discarded and
-     the number stays. Only one number can be the bust; tapping another moves
-     it there. `cap` is how many numbers the line may hold (G.numCap, tightened
+  /* A number card is one cycle: none -> held -> bust -> none, and coming back
+     round leaves the line as it was. Two rules of the game bend it. A line of
+     seven can't bust, so there held goes straight to none. And an unused Second
+     Chance takes a duplicate, so held stops at saved on the way to bust: the
+     duplicate and the Second Chance are both discarded and the number stays.
+     Only one number can be the bust; tapping another moves it there. `cap` is how many numbers the line may hold (G.numCap, tightened
      when someone else already has the Flip 7). */
   function tapNumber(e, n, cap){
     var x = copyEntry(e), lv = x.live;
     var st = numState(x, n);
     if(st === "none"){
       if(x.nums.length >= cap) return x;
+      dealt(x, "n" + n);
       x.nums.push(n);
       x.nums.sort(function(a, b){ return a - b; });
-      return dealt(x);
+      return x;
     }
-    if(st !== "bust" && lv.sc > 0){
+    /* Seven unique numbers ended the round, so no duplicate can follow, not
+       even one for a Second Chance: on a full line the next tap takes the
+       number off, or a mis-tapped seventh card could never be undone. */
+    if(st === "bust" || x.nums.length >= 7) return takeOff(x, n);
+    if(lv.sc > 0){
+      dealt(x, "s" + n);
       lv.sc = 0;
       lv.scUsed.push(n);
-      return dealt(x);
+      return x;
     }
-    /* Seven unique numbers ended the round, so no duplicate can follow: on a
-       full line the next tap takes the number off instead, or a mis-tapped
-       seventh card could never be undone. */
-    if(st !== "bust" && x.nums.length < 7){
-      x.bust = true;
-      lv.bustOn = n;
-      return dealt(x);
-    }
-    /* bust (or held on a full line) -> none */
-    return takeOff(x, n);
+    dealt(x, "bust");
+    x.bust = true;
+    lv.bustOn = n;
+    return x;
   }
 
   /* Take a number off the line in one go, whatever state it is in -- what
@@ -1934,8 +1963,10 @@ function Flip7Live(G){
   function takeOff(e, n){
     var x = copyEntry(e), lv = x.live;
     if(x.nums.indexOf(n) < 0) return x;
-    if(lv.bustOn === n){ x.bust = false; lv.bustOn = null; }
+    if(lv.bustOn === n){ x.bust = false; lv.bustOn = null; undealt(x, "bust"); }
     x.nums = x.nums.filter(function(k){ return k !== n; });
+    undealt(x, "n" + n);
+    lv.scUsed.forEach(function(k){ if(k === n) undealt(x, "s" + n); });
     var ate = lv.scUsed.filter(function(k){ return k === n; }).length;
     lv.scUsed = lv.scUsed.filter(function(k){ return k !== n; });
     if(ate && !lv.sc) lv.sc = 1;
@@ -1946,10 +1977,10 @@ function Flip7Live(G){
      that number (or from its own chip, which hands it back as ready). */
   function tapSecondChance(e){
     var x = copyEntry(e), lv = x.live;
-    if(lv.sc){ lv.sc = 0; return x; }
+    if(lv.sc){ lv.sc = 0; return undealt(x, "sc"); }
     if(lv.scUsed.length >= 3) return x;
     lv.sc = 1;
-    return dealt(x);
+    return dealt(x, "sc");
   }
   function unspend(e, n){
     var x = copyEntry(e), lv = x.live;
@@ -1957,13 +1988,13 @@ function Flip7Live(G){
     if(i < 0) return x;
     lv.scUsed.splice(i, 1);
     if(!lv.sc) lv.sc = 1;
-    return x;
+    return undealt(x, "s" + n);
   }
   function tapFreeze(e){
     var x = copyEntry(e);
-    if(x.live.freeze){ x.live.freeze = 0; return x; }
+    if(x.live.freeze){ x.live.freeze = 0; return undealt(x, "freeze"); }
     x.live.freeze = 1;
-    dealt(x);
+    dealt(x, "freeze");
     /* Frozen mid-Flip-Three, the rest of the flips still happen first: the
        rules resolve a Freeze only after all three are drawn. */
     return x;
@@ -1971,7 +2002,7 @@ function Flip7Live(G){
   function addFlip3(e){
     var x = copyEntry(e);
     if(x.live.flip3 >= 3) return x;
-    dealt(x);
+    dealt(x, "flip3");
     x.live.flip3++;
     if(!x.bust && x.nums.length < 7) x.live.f3left += 3;
     return x;
@@ -1979,8 +2010,11 @@ function Flip7Live(G){
   function removeFlip3(e){
     var x = copyEntry(e);
     if(!x.live.flip3) return x;
+    undealt(x, "flip3");
     x.live.flip3--;
     x.live.f3left = Math.max(0, x.live.f3left - 3);
+    /* Any flips it had already used go with it. */
+    x.live.f3on = x.live.f3on.slice(0, x.live.flip3 * 3 - x.live.f3left);
     return x;
   }
   /* The modifier cards score the same either way; in live mode they also use
@@ -1988,21 +2022,21 @@ function Flip7Live(G){
   function tapMod(e, m){
     var x = copyEntry(e);
     var i = x.mods.indexOf(m);
-    if(i >= 0){ x.mods.splice(i, 1); return x; }
+    if(i >= 0){ x.mods.splice(i, 1); return undealt(x, "m" + m); }
     x.mods.push(m);
-    return dealt(x);
+    return dealt(x, "m" + m);
   }
   function tapX2(e){
     var x = copyEntry(e);
     x.x2 = !x.x2;
-    return x.x2 ? dealt(x) : x;
+    return x.x2 ? dealt(x, "x2") : undealt(x, "x2");
   }
 
   return {
     KINDS:KINDS, FULL:FULL,
     blankLive:blankLive, liveOf:liveOf, cardsOf:cardsOf, exact:exact,
     deck:deck, nextCard:nextCard, playerOdds:playerOdds, reach7:reach7,
-    numState:numState, tapNumber:tapNumber, takeOff:takeOff, tapSecondChance:tapSecondChance, unspend:unspend,
+    flipsOwed:flipsOwed, numState:numState, tapNumber:tapNumber, takeOff:takeOff, tapSecondChance:tapSecondChance, unspend:unspend,
     tapFreeze:tapFreeze, addFlip3:addFlip3, removeFlip3:removeFlip3, tapMod:tapMod, tapX2:tapX2
   };
 }
@@ -4706,17 +4740,16 @@ function Flip7Net(handlers){
       el("span",{class:"word" + (chance ? " pct" : ""), text:word("x2", "DOUBLE")})
     ]));
 
-    /* Each number cycles: not out -> held (✓) -> busted on its duplicate (✗).
-       With a Second Chance in hand, the duplicate is saved (♥) instead. */
+    /* Each number cycles: off -> held (✓) -> busted on its duplicate (✗) -> off.
+       With a Second Chance in hand, the duplicate is saved (♥) first. */
     var numGrid = el("div",{class:"num-grid"});
     for(var n = 0; n <= 12; n++){
       (function(n){
         var st = LV.numState(e, n);
         var locked = st === "none" && e.nums.length >= cap;
         var next = st === "none" ? "held"
-          : st === "bust" ? "cleared"
-          : lv.sc ? "saved by the Second Chance"
-          : e.nums.length >= 7 ? "taken off" : "busted";
+          : st === "bust" || e.nums.length >= 7 ? "taken off"
+          : lv.sc ? "saved by the Second Chance" : "busted";
         numGrid.appendChild(el("button",{class:"card num live" + (st === "none" ? "" : " on " + st), type:"button",
           "data-fk":"num:" + p.id + ":" + n,
           disabled: locked || null,
@@ -4761,7 +4794,7 @@ function Flip7Net(handlers){
         },[el("span",{class:"act-ico", text:"▶▶▶", "aria-hidden":"true"}),
            el("span",{text: lv.flip3 > 1 ? "Flip Three ×" + lv.flip3 : "Flip Three"}),
            actPct("flip3"),
-           lv.f3left ? el("span",{class:"act-count", text:lv.f3left + " to go"}) : null]),
+           LV.flipsOwed(e) ? el("span",{class:"act-count", text:LV.flipsOwed(e) + " to go"}) : null]),
         lv.flip3 ? el("button",{class:"toggle act minus", type:"button", "data-fk":"flip3-:" + p.id,
           "aria-label":"Take back a Flip Three",
           onclick:function(){ liveEdit(p.id, LV.removeFlip3); }
@@ -4786,10 +4819,11 @@ function Flip7Net(handlers){
     });
 
     /* A bust saved without the number it happened on -- a round scored before
-       every card went in this way. Tapping a held number twice records which
-       one; the button below takes the bust off. */
+       every card went in this way. Tapping a held number records which one; the
+       button below takes the bust off. */
     var unnamedBust = e.bust && lv.bustOn == null;
-    var capNote = unnamedBust ? "Busted, but the line doesn't say on which number — tap that card twice to record it, or take the bust off below."
+    var capNote = unnamedBust ? "Busted, but the line doesn't say on which number — tap that card until it says BUST, or take the bust off below."
+      : e.bust && e.nums.length < 6 ? "Busted on a second " + lv.bustOn + ", so this line scores 0. Tap the " + lv.bustOn + " again to take it off."
       : e.bust ? "A busted line stops at six — a seventh unique card would have ended the round before the duplicate turned up."
       : blockedBy ? blockedBy.name + " already has the Flip 7 this round. It ends the round the moment it happens, so this line stops at six."
       : null;
@@ -4802,8 +4836,7 @@ function Flip7Net(handlers){
       el("div",{class:"row-label"},[el("span",{text:"Score modifiers"})]),
       modRow,
       el("div",{class:"row-label"},[el("span",{text:"Number cards · " + e.nums.length + " of " + cap +
-        (e.bust ? " · hold one to take it off" : e.nums.length >= 7 ? " · tap one again to take it off"
-          : " · tap a held one again to bust, hold to take it off") + (chance ? " · % = chance it's next" : "")})]),
+        (e.nums.length >= 7 ? " · tap one again to take it off" : " · tap: ✓ → ✗ → off") + (chance ? " · % = chance it's next" : "")})]),
       numGrid,
       capNote ? el("p",{class:"cap-note"},[el("span",{class:"ico", text:"ⓘ", "aria-hidden":"true"}),
         el("span",{text:capNote})]) : null,

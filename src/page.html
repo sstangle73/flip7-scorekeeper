@@ -36,6 +36,11 @@
   --slate-fill:#3D4860;
   --slate-on:#FFFDF6;
 
+  /* Only ever on the card a line busted on, beside its cross, its BUST and its
+     hatching: never the one thing that says so. */
+  --red:#B3121D;
+  --red-ghost:#F9D9D6;
+
   --shadow:0 1px 0 rgba(18,32,60,.06), 0 6px 18px -10px rgba(18,32,60,.32);
   --shadow-lift:0 2px 0 rgba(18,32,60,.10), 0 14px 28px -14px rgba(18,32,60,.45);
 
@@ -79,6 +84,9 @@
     --slate-fill:#33436A;
     --slate-on:#EAF0FA;
 
+    --red:#FF8078;
+    --red-ghost:#4A1C2A;
+
     --shadow:0 1px 0 rgba(0,0,0,.3), 0 6px 18px -10px rgba(0,0,0,.7);
     --shadow-lift:0 2px 0 rgba(0,0,0,.35), 0 14px 30px -14px rgba(0,0,0,.85);
   }
@@ -115,6 +123,9 @@
   --slate:#8E9DBA;
   --slate-fill:#33436A;
   --slate-on:#EAF0FA;
+
+  --red:#FF8078;
+  --red-ghost:#4A1C2A;
 
   --shadow:0 1px 0 rgba(0,0,0,.3), 0 6px 18px -10px rgba(0,0,0,.7);
   --shadow-lift:0 2px 0 rgba(0,0,0,.35), 0 14px 30px -14px rgba(0,0,0,.85);
@@ -341,14 +352,14 @@ ol,ul{margin:0;padding:0;list-style:none}
 /* ---------- live mode ----------
    A number card has three states, and each carries its own glyph and word as
    well as its colour: held is solid teal with a tick, busted is a light
-   hatched card with the number struck through and an ✗ BUST, and a duplicate
+   hatched card with the number in red, struck through, and an ✗ BUST, and a duplicate
    eaten by a Second Chance keeps the held card with a ♥ SAVED. Solid against
    hatched still reads apart in greyscale. */
-.card.num.live.on.bust{background:repeating-linear-gradient(135deg,var(--line-strong) 0 3px,var(--surface) 3px 9px);
-  border:2px dashed var(--ink);color:var(--ink);box-shadow:none}
+.card.num.live.on.bust{background:repeating-linear-gradient(135deg,var(--red-ghost) 0 4px,var(--surface) 4px 10px);
+  border:3px dashed var(--red);color:var(--red);box-shadow:none}
 .card.num.live.on.bust .glyph{text-decoration:line-through;text-decoration-thickness:3px}
-.card.num.live.on.bust .word{color:var(--ink);opacity:1;letter-spacing:.14em}
-.card.num.live.on.bust .tick{opacity:1;font-size:.75rem;color:var(--ink)}
+.card.num.live.on.bust .word{color:var(--red);opacity:1;font-size:.66rem;letter-spacing:.14em}
+.card.num.live.on.bust .tick{opacity:1;font-size:.85rem;color:var(--red)}
 .card.num.live.on.saved .tick{opacity:1;font-size:.75rem}
 .card.num.live.on.saved .word{opacity:1;letter-spacing:.14em}
 
